@@ -5,7 +5,13 @@
  */
 import { ACHIEVEMENTS, isEarned, pendingRewards, type Stats } from '../src/data/achievements';
 import { BALLS, DEFAULT_BALL, ballById } from '../src/theme/balls';
-import { DEFAULT_THEME, THEMES, isThemeUnlocked, themeById } from '../src/theme/themes';
+import {
+  DEFAULT_THEME,
+  THEMES,
+  isThemeUnlocked,
+  themeById,
+  unlockedThemeIds,
+} from '../src/theme/themes';
 
 const HEX = /^#[0-9A-Fa-f]{6}$/;
 
@@ -75,6 +81,23 @@ describe('themes', () => {
     expect(isThemeUnlocked(locked, 0)).toBe(false);
     expect(isThemeUnlocked(locked, locked.unlockAt)).toBe(true);
     expect(themeById('nope').id).toBe(DEFAULT_THEME.id);
+  });
+
+  it('opens a locked theme when an ad unlocked it', () => {
+    const locked = THEMES[THEMES.length - 1];
+    expect(isThemeUnlocked(locked, 0)).toBe(false);
+    expect(isThemeUnlocked(locked, 0, [locked.id])).toBe(true);
+    expect(unlockedThemeIds(0)).toEqual([DEFAULT_THEME.id]);
+    expect(unlockedThemeIds(0, [locked.id])).toEqual([DEFAULT_THEME.id, locked.id]);
+  });
+
+  it('never double-lists a theme earned both ways', () => {
+    const first = THEMES[0];
+    expect(unlockedThemeIds(0, [first.id])).toEqual([first.id]);
+  });
+
+  it('ignores unknown ids in the ad-unlock list', () => {
+    expect(unlockedThemeIds(0, ['not-a-theme'])).toEqual([DEFAULT_THEME.id]);
   });
 
   it('keeps every theme reachable by playing', () => {

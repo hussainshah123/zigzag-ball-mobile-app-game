@@ -112,6 +112,18 @@ export function themeById(id: string): GameTheme {
   return THEMES.find(t => t.id === id) ?? DEFAULT_THEME;
 }
 
-export function isThemeUnlocked(theme: GameTheme, best: number): boolean {
-  return best >= theme.unlockAt;
+export function isThemeUnlocked(
+  theme: GameTheme,
+  best: number,
+  adUnlocked: string[] = [],
+): boolean {
+  return best >= theme.unlockAt || adUnlocked.includes(theme.id);
+}
+
+/**
+ * Themes the player can pick: everything their best score has earned, plus
+ * anything unlocked early by watching an ad.
+ */
+export function unlockedThemeIds(best: number, adUnlocked: string[] = []): string[] {
+  return THEMES.filter(t => isThemeUnlocked(t, best, adUnlocked)).map(t => t.id);
 }

@@ -13,7 +13,7 @@ import {
   useSharedValue,
   type SharedValue,
 } from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
+import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 
 import { playSfx } from '../audio/sfx';
 import {
@@ -131,6 +131,8 @@ export type GameApi = {
   geom: { width: number; height: number; K: number; anchorX: number; anchorY: number };
   /** Tap: starts the run, then flips direction. Safe to call from a worklet. */
   turn: () => void;
+  /** Continue the current run after a death (ad reward). */
+  revive: () => void;
   /** Rewind everything for a fresh run. */
   reset: () => void;
   setActive: (on: boolean) => void;
@@ -474,6 +476,52 @@ export function useGame(opts: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /**
+   * Put the ball back after a death — the "continue" reward.
+   *
+   * The run keeps its score, gems and generated path; the ball is re-centred on
+   * the tile it died at, handed a shield, and parked in READY so the player
+   * resumes on their own tap instead of being dropped straight back into
+   * whatever killed them.
+   */
+  const revive = useCallback(() => {
+    scheduleOnUI(() => {
+      'worklet';
+      const win = path.value;
+      const k = Math.round(bu.value + bv.value);
+      const su = tileU(win, k);
+      if (su > -1e8) {
+        bu.value = su + 0.5;
+        bv.value = k - su + 0.5;
+        const na = axisAt(win, k, su);
+        axis.value = na;
+        prevAxis.value = na;
+        turnU.value = bu.value;
+        turnV.value = bv.value;
+      }
+
+      shield.value = 1;
+      speed.value = speedForScore(score.value);
+      ballScale.value = 1;
+      ballAlpha.value = 1;
+      fallT.value = 0;
+      fallVX.value = 0;
+      fallVY.value = 0;
+      fallOX.value = 0;
+      fallOY.value = 0;
+      burstT.value = -1;
+      flashT.value = 0.5;
+      phase.value = PHASE_READY;
+
+      // Snap the camera so the ball is back under the anchor immediately.
+      camX.value = projX(bu.value, bv.value, K);
+      camY.value = projY(bu.value, bv.value, K);
+      ballX.value = anchorX;
+      ballY.value = anchorY;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [K, anchorX, anchorY]);
+
   const reset = useCallback(() => {
     phase.value = PHASE_READY;
     bu.value = 0.5;
@@ -523,6 +571,7 @@ export function useGame(opts: {
     state,
     geom: { width, height, K, anchorX, anchorY },
     turn,
+    revive,
     reset,
     setActive,
   };

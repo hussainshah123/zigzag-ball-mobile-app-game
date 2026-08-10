@@ -11,6 +11,7 @@ import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { GestureDetector, useManualGesture } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useRewarded } from '../ads/useRewarded';
 import { playSfx } from '../audio/sfx';
 import { GameCanvas } from '../game/GameCanvas';
 import { GameHud } from '../game/GameHud';
@@ -19,6 +20,7 @@ import { clamp } from '../game/engine';
 import { ballById } from '../theme/balls';
 import { themeById } from '../theme/themes';
 import { useProgress, type RunSummary } from '../state/progress';
+import { ContinuePrompt } from './ContinuePrompt';
 import { GameOverOverlay } from './GameOverOverlay';
 import type { ScreenProps } from '../navigation/types';
 
@@ -55,10 +57,16 @@ function Stage({
   // Tile size scales with the screen so the path reads the same on any device.
   const K = useMemo(() => clamp(width / 7.6, 42, 62), [width]);
 
+  const ad = useRewarded();
   const [summary, setSummary] = useState<RunSummary | null>(null);
+  /** Death that has not been committed yet, while "continue?" is on screen. */
+  const [pending, setPending] = useState<RunOutcome | null>(null);
+  const [continueUsed, setContinueUsed] = useState(false);
 
-  const onDead = useCallback(
+  /** Fold the run into progress and show the final card. */
+  const commit = useCallback(
     (outcome: RunOutcome) => {
+      setPending(null);
       const result = finishRun(outcome);
       setSummary(result);
       playSfx(result.isRecord ? 'record' : 'over');
@@ -66,19 +74,26 @@ function Stage({
     [finishRun],
   );
 
+  const onDead = useCallback(
+    (outcome: RunOutcome) => {
+      // Offer the continue once per run, and only if it is worth the player's
+      // time — nothing to save on a two-tile run.
+      if (!continueUsed && ad.available && outcome.score >= 5) {
+        setPending(outcome);
+        return;
+      }
+      commit(outcome);
+    },
+    [ad.available, commit, continueUsed],
+  );
+
   const api = useGame({ width, height, K, onDead });
-  const { reset, setActive, turn } = api;
+  const { reset, revive, setActive, turn } = api;
 
   // Fresh run on mount.
   useEffect(() => {
     reset();
   }, [reset]);
-
-  // TEMP verification probe
-  useEffect(() => {
-    const id = setTimeout(() => turn(), 700);
-    return () => clearTimeout(id);
-  }, [turn]);
 
   // Stop simulating while the screen is not focused.
   useEffect(() => {
@@ -101,8 +116,27 @@ function Stage({
     },
   });
 
+  const onContinue = useCallback(async () => {
+    const outcome = pending;
+    if (!outcome) return;
+    if (await ad.watch()) {
+      setContinueUsed(true);
+      setPending(null);
+      revive();
+      return;
+    }
+    // Ad failed or was skipped: the run still has to end.
+    commit(outcome);
+  }, [ad, commit, pending, revive]);
+
+  const onDecline = useCallback(() => {
+    if (pending) commit(pending);
+  }, [commit, pending]);
+
   const retry = useCallback(() => {
     setSummary(null);
+    setPending(null);
+    setContinueUsed(false);
     reset();
   }, [reset]);
 
@@ -119,6 +153,17 @@ function Stage({
           <GameHud state={api.state} accent={theme.accent} top={insets.top} />
         </View>
       </GestureDetector>
+
+      {pending && (
+        <ContinuePrompt
+          score={pending.score}
+          accent={theme.accent}
+          busy={ad.busy}
+          notice={ad.notice}
+          onWatch={onContinue}
+          onDecline={onDecline}
+        />
+      )}
 
       {summary && (
         <GameOverOverlay

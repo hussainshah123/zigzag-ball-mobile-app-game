@@ -12,6 +12,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import { useRewarded } from '../ads/useRewarded';
 import { playSfx } from '../audio/sfx';
 import { font, radius, space, ui } from '../theme/tokens';
 import { THEMES, themeById, type GameTheme } from '../theme/themes';
@@ -23,9 +24,10 @@ import type { ScreenProps } from '../navigation/types';
 
 export function SettingsScreen({ navigation }: ScreenProps<'Settings'>) {
   const insets = useSafeAreaInsets();
-  const { progress, setSetting, selectTheme, reset } = useProgress();
+  const { progress, setSetting, selectTheme, unlockThemeFree, reset } = useProgress();
   const theme = themeById(progress.theme);
   const [confirmReset, setConfirmReset] = useState(false);
+  const ad = useRewarded();
 
   const toggleSound = useCallback(() => {
     const next = !progress.sound;
@@ -40,13 +42,23 @@ export function SettingsScreen({ navigation }: ScreenProps<'Settings'>) {
   }, [progress.highFx, setSetting]);
 
   const pickTheme = useCallback(
-    (t: GameTheme) => {
-      if (progress.best < t.unlockAt) return;
+    async (t: GameTheme, unlocked: boolean) => {
       if (t.id === progress.theme) return;
+
+      // Locked themes can be bought early with an ad instead of a high score.
+      if (!unlocked) {
+        if (!ad.available) return;
+        if (await ad.watch()) {
+          unlockThemeFree(t.id);
+          playSfx('unlock');
+        }
+        return;
+      }
+
       selectTheme(t.id);
       playSfx('click');
     },
-    [progress.best, progress.theme, selectTheme],
+    [ad, progress.theme, selectTheme, unlockThemeFree],
   );
 
   const doReset = useCallback(() => {
@@ -92,17 +104,19 @@ export function SettingsScreen({ navigation }: ScreenProps<'Settings'>) {
         </View>
 
         <SectionLabel>THEME</SectionLabel>
+        {ad.notice && <Text style={styles.adNotice}>{ad.notice}</Text>}
         <View style={styles.themeGrid}>
           {THEMES.map(t => {
-            const unlocked = progress.best >= t.unlockAt;
+            const unlocked =
+              progress.best >= t.unlockAt || progress.themesUnlocked.includes(t.id);
             const active = t.id === progress.theme;
             return (
               <PressScale
                 key={t.id}
-                onPress={() => pickTheme(t)}
+                onPress={() => pickTheme(t, unlocked)}
                 silent
                 style={styles.themeCell}
-                disabled={!unlocked}
+                disabled={!unlocked && !ad.available}
               >
                 <View
                   style={[
@@ -122,7 +136,12 @@ export function SettingsScreen({ navigation }: ScreenProps<'Settings'>) {
                       <Text style={styles.themeStateDim}>TAP TO USE</Text>
                     )
                   ) : (
-                    <Text style={styles.themeLocked}>🔒 BEST {t.unlockAt}</Text>
+                    <>
+                      <Text style={styles.themeLocked}>🔒 BEST {t.unlockAt}</Text>
+                      {ad.available && (
+                        <Text style={[styles.themeAd, { color: t.accent }]}>🎬 WATCH AD</Text>
+                      )}
+                    </>
                   )}
                 </View>
               </PressScale>
@@ -280,6 +299,13 @@ const styles = StyleSheet.create({
   themeState: { ...font.caption, fontSize: 9, letterSpacing: 1 },
   themeStateDim: { ...font.caption, fontSize: 9, color: ui.textFaint, letterSpacing: 1 },
   themeLocked: { ...font.caption, fontSize: 9, color: ui.textFaint },
+  themeAd: { ...font.caption, fontSize: 9, fontWeight: '800', letterSpacing: 0.5 },
+  adNotice: {
+    ...font.caption,
+    color: ui.textFaint,
+    textAlign: 'center',
+    marginBottom: space.sm,
+  },
 
   statsRow: { flexDirection: 'row', paddingVertical: space.lg },
   stat: { flex: 1, alignItems: 'center', gap: 3 },

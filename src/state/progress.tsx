@@ -15,7 +15,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { ACHIEVEMENTS, isEarned, type Stats } from '../data/achievements';
 import { BALLS, DEFAULT_BALL } from '../theme/balls';
-import { DEFAULT_THEME, THEMES } from '../theme/themes';
+import { DEFAULT_THEME, THEMES, unlockedThemeIds } from '../theme/themes';
 import { setSfxEnabled } from '../audio/sfx';
 
 const KEY = 'zigzagball.progress.v1';
@@ -32,6 +32,10 @@ export type Progress = {
   ball: string;
   theme: string;
   claimed: string[];
+  /** Themes unlocked by watching an ad, on top of the score-gated ones. */
+  themesUnlocked: string[];
+  /** When the free-gems ad was last watched (epoch ms), for the cooldown. */
+  adGemsAt: number;
   sound: boolean;
   /** Extra bloom / particles. Off gives a few more frames of headroom. */
   highFx: boolean;
@@ -49,6 +53,8 @@ const INITIAL: Progress = {
   ball: DEFAULT_BALL.id,
   theme: DEFAULT_THEME.id,
   claimed: [],
+  themesUnlocked: [],
+  adGemsAt: 0,
   sound: true,
   highFx: true,
 };
@@ -81,6 +87,10 @@ type Ctx = {
   buyBall: (id: string) => boolean;
   selectBall: (id: string) => void;
   selectTheme: (id: string) => void;
+  /** Ad rewards — no gems are spent. */
+  unlockBallFree: (id: string) => void;
+  unlockThemeFree: (id: string) => void;
+  grantGems: (amount: number) => void;
   setSetting: (patch: Partial<Pick<Progress, 'sound' | 'highFx'>>) => void;
   claimAll: () => number;
   reset: () => void;
@@ -101,10 +111,7 @@ export function statsOf(p: Progress): Stats {
   };
 }
 
-/** Themes available at a given best score. */
-export function unlockedThemeIds(best: number): string[] {
-  return THEMES.filter(t => best >= t.unlockAt).map(t => t.id);
-}
+export { unlockedThemeIds };
 
 export function ProgressProvider({ children }: { children: React.ReactNode }) {
   const [progress, setProgress] = useState<Progress>(INITIAL);
@@ -128,7 +135,10 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
               new Set([DEFAULT_BALL.id, ...(merged.owned ?? [])]),
             ).filter(id => BALLS.some(b => b.id === id));
             if (!merged.owned.includes(merged.ball)) merged.ball = DEFAULT_BALL.id;
-            if (!unlockedThemeIds(merged.best).includes(merged.theme)) {
+            merged.themesUnlocked = (merged.themesUnlocked ?? []).filter(id =>
+              THEMES.some(t => t.id === id),
+            );
+            if (!unlockedThemeIds(merged.best, merged.themesUnlocked).includes(merged.theme)) {
               merged.theme = DEFAULT_THEME.id;
             }
             setProgress(merged);
@@ -176,7 +186,7 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
     (run: RunResult): RunSummary => {
       const prev = latest.current;
       const isRecord = run.score > prev.best;
-      const beforeThemes = unlockedThemeIds(prev.best);
+      const beforeThemes = unlockedThemeIds(prev.best, prev.themesUnlocked);
 
       let next: Progress = {
         ...prev,
@@ -204,7 +214,7 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
         };
       }
 
-      const themes = unlockedThemeIds(next.best).filter(
+      const themes = unlockedThemeIds(next.best, next.themesUnlocked).filter(
         id => !beforeThemes.includes(id),
       );
 
@@ -248,7 +258,45 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
 
   const selectTheme = useCallback(
     (id: string) =>
-      update(p => (unlockedThemeIds(p.best).includes(id) ? { ...p, theme: id } : p)),
+      update(p =>
+        unlockedThemeIds(p.best, p.themesUnlocked).includes(id) ? { ...p, theme: id } : p,
+      ),
+    [update],
+  );
+
+  /** Reward paths: granted by an ad, so they never charge gems. */
+  const unlockBallFree = useCallback(
+    (id: string) => {
+      if (!BALLS.some(b => b.id === id)) return;
+      update(p =>
+        p.owned.includes(id) ? p : { ...p, owned: [...p.owned, id], ball: id },
+      );
+    },
+    [update],
+  );
+
+  const unlockThemeFree = useCallback(
+    (id: string) => {
+      if (!THEMES.some(t => t.id === id)) return;
+      update(p =>
+        p.themesUnlocked.includes(id)
+          ? { ...p, theme: id }
+          : { ...p, themesUnlocked: [...p.themesUnlocked, id], theme: id },
+      );
+    },
+    [update],
+  );
+
+  const grantGems = useCallback(
+    (amount: number) => {
+      if (amount <= 0) return;
+      update(p => ({
+        ...p,
+        gems: p.gems + amount,
+        gemsLifetime: p.gemsLifetime + amount,
+        adGemsAt: Date.now(),
+      }));
+    },
     [update],
   );
 
@@ -290,11 +338,27 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
       buyBall,
       selectBall,
       selectTheme,
+      unlockBallFree,
+      unlockThemeFree,
+      grantGems,
       setSetting,
       claimAll,
       reset,
     }),
-    [progress, ready, finishRun, buyBall, selectBall, selectTheme, setSetting, claimAll, reset],
+    [
+      progress,
+      ready,
+      finishRun,
+      buyBall,
+      selectBall,
+      selectTheme,
+      unlockBallFree,
+      unlockThemeFree,
+      grantGems,
+      setSetting,
+      claimAll,
+      reset,
+    ],
   );
 
   return <ProgressContext.Provider value={value}>{children}</ProgressContext.Provider>;

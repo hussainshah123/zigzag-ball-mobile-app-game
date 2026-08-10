@@ -4,7 +4,7 @@
  * Grid previews are static (no spin) so the screen costs nothing to keep on
  * screen; only the selected skin animates.
  */
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
@@ -14,6 +14,8 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import { AD_GEM_COOLDOWN, AD_GEM_REWARD } from '../ads/config';
+import { useRewarded } from '../ads/useRewarded';
 import { playSfx } from '../audio/sfx';
 import { BALLS, type BallSkin } from '../theme/balls';
 import { font, radius, space, ui } from '../theme/tokens';
@@ -27,10 +29,31 @@ import type { ScreenProps } from '../navigation/types';
 
 export function BallsScreen({ navigation }: ScreenProps<'Balls'>) {
   const insets = useSafeAreaInsets();
-  const { progress, buyBall, selectBall } = useProgress();
+  const { progress, buyBall, selectBall, unlockBallFree, grantGems } = useProgress();
   const theme = themeById(progress.theme);
   const [denied, setDenied] = useState(0);
   const deniedFor = useRef<string | null>(null);
+  const ad = useRewarded();
+
+  // Free-gems cooldown, ticked locally so the button re-enables on its own.
+  const [now, setNow] = useState(() => Date.now());
+  const cooldownLeft = Math.max(
+    0,
+    Math.ceil((progress.adGemsAt + AD_GEM_COOLDOWN * 1000 - now) / 1000),
+  );
+  useEffect(() => {
+    if (cooldownLeft <= 0) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [cooldownLeft]);
+
+  const watchForGems = useCallback(async () => {
+    if (cooldownLeft > 0) return;
+    if (await ad.watch()) {
+      grantGems(AD_GEM_REWARD);
+      playSfx('unlock');
+    }
+  }, [ad, cooldownLeft, grantGems]);
 
   const onCardPress = useCallback(
     (skin: BallSkin) => {
@@ -45,11 +68,20 @@ export function BallsScreen({ navigation }: ScreenProps<'Balls'>) {
         if (buyBall(skin.id)) playSfx('unlock');
         return;
       }
-      // Not enough gems: nudge the card instead of a silent no-op.
+      // Short on gems: offer the ad instead of a silent no-op.
+      if (ad.available) {
+        ad.watch().then(earned => {
+          if (earned) {
+            unlockBallFree(skin.id);
+            playSfx('unlock');
+          }
+        });
+        return;
+      }
       deniedFor.current = skin.id;
       setDenied(n => n + 1);
     },
-    [buyBall, progress.ball, progress.gems, progress.owned, selectBall],
+    [ad, buyBall, progress.ball, progress.gems, progress.owned, selectBall, unlockBallFree],
   );
 
   return (
@@ -67,6 +99,31 @@ export function BallsScreen({ navigation }: ScreenProps<'Balls'>) {
         contentContainerStyle={[styles.grid, { paddingBottom: insets.bottom + space.xxl }]}
         showsVerticalScrollIndicator={false}
       >
+        {ad.available && (
+          <PressScale
+            onPress={watchForGems}
+            silent
+            style={styles.adBannerWrap}
+            disabled={ad.busy || cooldownLeft > 0}
+          >
+            <View style={[styles.adBanner, { borderColor: `${theme.accent}55` }]}>
+              <Text style={styles.adBannerIcon}>🎬</Text>
+              <Text style={styles.adBannerText}>
+                {ad.busy
+                  ? 'Loading ad…'
+                  : cooldownLeft > 0
+                  ? `Free gems in ${cooldownLeft}s`
+                  : `Watch an ad for ${AD_GEM_REWARD} gems`}
+              </Text>
+              <Text style={[styles.adBannerGems, { color: theme.accent }]}>
+                +{AD_GEM_REWARD} 💎
+              </Text>
+            </View>
+          </PressScale>
+        )}
+
+        {ad.notice && <Text style={styles.adNotice}>{ad.notice}</Text>}
+
         {BALLS.map(skin => (
           <BallCard
             key={skin.id}
@@ -74,6 +131,7 @@ export function BallsScreen({ navigation }: ScreenProps<'Balls'>) {
             owned={progress.owned.includes(skin.id)}
             selected={progress.ball === skin.id}
             affordable={progress.gems >= skin.price}
+            adAvailable={ad.available}
             accent={theme.accent}
             shakeKey={deniedFor.current === skin.id ? denied : 0}
             onPress={() => onCardPress(skin)}
@@ -89,6 +147,7 @@ function BallCard({
   owned,
   selected,
   affordable,
+  adAvailable,
   accent,
   shakeKey,
   onPress,
@@ -97,6 +156,7 @@ function BallCard({
   owned: boolean;
   selected: boolean;
   affordable: boolean;
+  adAvailable: boolean;
   accent: string;
   shakeKey: number;
   onPress: () => void;
@@ -142,9 +202,9 @@ function BallCard({
               <Text style={styles.tagText}>TAP TO USE</Text>
             </View>
           ) : (
-            <View style={[styles.tagGhost, !affordable && styles.tagLocked]}>
-              <Text style={[styles.tagText, !affordable && { color: ui.danger }]}>
-                💎 {skin.price}
+            <View style={[styles.tagGhost, !affordable && adAvailable && styles.tagAd]}>
+              <Text style={styles.tagText}>
+                {affordable || !adAvailable ? `💎 ${skin.price}` : '🎬 WATCH AD'}
               </Text>
             </View>
           )}
@@ -189,7 +249,28 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     backgroundColor: 'rgba(255,255,255,0.08)',
   },
-  tagLocked: { backgroundColor: 'rgba(255,107,107,0.12)' },
+  tagAd: { backgroundColor: 'rgba(255,209,102,0.16)' },
+  adBannerWrap: { width: '100%', marginBottom: space.xs },
+  adBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md,
+    borderRadius: radius.lg,
+    backgroundColor: ui.glass,
+    borderWidth: StyleSheet.hairlineWidth * 2,
+  },
+  adBannerIcon: { fontSize: 16 },
+  adBannerText: { ...font.caption, color: ui.text, flex: 1 },
+  adBannerGems: { ...font.caption, fontWeight: '800' },
+  adNotice: {
+    ...font.caption,
+    color: ui.textFaint,
+    width: '100%',
+    textAlign: 'center',
+    marginBottom: space.xs,
+  },
   tagText: { ...font.caption, color: ui.textDim, letterSpacing: 1 },
   tagTextDark: { ...font.caption, color: '#0B1220', fontWeight: '800', letterSpacing: 1 },
   blurb: {

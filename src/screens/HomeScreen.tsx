@@ -22,6 +22,7 @@ import { BallVisual } from '../ui/BallVisual';
 import { ThemeBackdrop } from '../ui/ThemeBackdrop';
 import { BestPill, GemPill, MenuRow, PrimaryButton } from '../ui/atoms';
 import type { ScreenProps } from '../navigation/types';
+import { BannerAd, BannerAdSize, TestIds } from 'react-native-google-mobile-ads';
 
 export function HomeScreen({ navigation }: ScreenProps<'Home'>) {
   const insets = useSafeAreaInsets();
@@ -71,6 +72,10 @@ export function HomeScreen({ navigation }: ScreenProps<'Home'>) {
           <Text style={[styles.title, styles.title2, { color: theme.accent }]}>BALL</Text>
           <Text style={styles.tagline}>One tap. Every turn counts.</Text>
         </Animated.View>
+        <BannerAd
+          unitId={TestIds.BANNER}
+          size={BannerAdSize.ANCHORED_ADAPTIVE_BANNER}
+        />
 
         <Animated.View style={[styles.menu, menuStyle]}>
           <PrimaryButton
