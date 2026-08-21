@@ -16,8 +16,10 @@
  *       • ios/zigzagball/Info.plist  ->  GADApplicationIdentifier
  *     Then rebuild the native apps (pod install for iOS).
  *
- *  2. Create one REWARDED ad unit per platform and set `USE_TEST_ADS` to false,
- *     filling in REWARDED_UNIT_ID below.
+ *  2. Create the ad units in AdMob (one REWARDED and one BANNER per platform),
+ *     fill in REWARDED_UNIT_ID / BANNER_UNIT_ID below, and set `USE_TEST_ADS`
+ *     to false. That one flag switches every ad in the game at once, so no test
+ *     unit can leak into a release build.
  *
  * NEVER ship with test units, and never click your own live ads — both get
  * AdMob accounts suspended.
@@ -30,6 +32,13 @@ export const USE_TEST_ADS = true;
 /** Your own rewarded ad unit ids. Only used when USE_TEST_ADS is false. */
 export const REWARDED_UNIT_ID = Platform.select({
   android: 'ca-app-pub-9318693466829633/8435423552',
+  ios: 'ca-app-pub-0000000000000000/0000000000',
+  default: '',
+});
+
+/** Your own banner ad unit ids. Only used when USE_TEST_ADS is false. */
+export const BANNER_UNIT_ID = Platform.select({
+  android: 'ca-app-pub-0000000000000000/0000000000',
   ios: 'ca-app-pub-0000000000000000/0000000000',
   default: '',
 });

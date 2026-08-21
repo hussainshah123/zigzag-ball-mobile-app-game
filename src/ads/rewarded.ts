@@ -10,7 +10,7 @@
  * An ad is preloaded ahead of time and immediately reloaded after each show, so
  * the button is responsive rather than spinning while an ad downloads.
  */
-import { REWARDED_UNIT_ID, USE_TEST_ADS } from './config';
+import { rewardedUnitId } from './units';
 
 type Rewarded = {
   load: () => void;
@@ -37,12 +37,6 @@ function lib() {
   return sdk || null;
 }
 
-function unitId(): string {
-  const S = lib();
-  if (!S) return '';
-  return USE_TEST_ADS ? S.TestIds.REWARDED : REWARDED_UNIT_ID;
-}
-
 /** Start the SDK. Safe to call more than once; never throws. */
 export function initAds() {
   const S = lib();
@@ -67,7 +61,7 @@ export function preloadRewarded() {
 
   try {
     loading = true;
-    ad = S.RewardedAd.createForAdRequest(unitId(), {
+    ad = S.RewardedAd.createForAdRequest(rewardedUnitId(), {
       requestNonPersonalizedAdsOnly: true,
     });
 
