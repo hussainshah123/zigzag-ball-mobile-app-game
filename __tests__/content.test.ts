@@ -3,6 +3,7 @@
  * These catch the kind of mistake that only shows up as a black screen or an
  * unreachable reward, which is hard to spot by reading the tables.
  */
+import { unitConfigured } from '../src/ads/config';
 import { ACHIEVEMENTS, isEarned, pendingRewards, type Stats } from '../src/data/achievements';
 import { BALLS, DEFAULT_BALL, ballById } from '../src/theme/balls';
 import {
@@ -158,5 +159,20 @@ describe('achievements', () => {
     expect(gemAch.progress({ ...emptyStats, gemsLifetime: 123 })).toBe(123);
     const runAch = ACHIEVEMENTS.find(x => x.id === 'gems-run-10')!;
     expect(runAch.progress({ ...emptyStats, bestGemsRun: 7 })).toBe(7);
+  });
+});
+
+describe('ad unit configuration', () => {
+  it('treats template placeholders as unconfigured', () => {
+    // A half-filled config must never reach the SDK: an empty unit id makes the
+    // banner hide itself instead of throwing, and hides reward buttons that
+    // could not pay out.
+    expect(unitConfigured('ca-app-pub-0000000000000000/0000000000')).toBe(false);
+    expect(unitConfigured('')).toBe(false);
+    expect(unitConfigured(undefined)).toBe(false);
+  });
+
+  it('accepts a real unit id', () => {
+    expect(unitConfigured('ca-app-pub-4687548663016677/1170095485')).toBe(true);
   });
 });

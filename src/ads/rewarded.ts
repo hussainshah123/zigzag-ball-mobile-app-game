@@ -10,6 +10,7 @@
  * An ad is preloaded ahead of time and immediately reloaded after each show, so
  * the button is responsive rather than spinning while an ad downloads.
  */
+import { TEST_DEVICE_IDS } from './config';
 import { rewardedUnitId } from './units';
 
 type Rewarded = {
@@ -43,7 +44,17 @@ export function initAds() {
   if (!S || broken) return;
   try {
     // The default export is a factory — `MobileAds()` returns the module.
-    S.default()
+    const mobileAds = S.default();
+
+    // Registered devices get test creatives against the live unit. Without this
+    // your own taps count as real clicks, which is how accounts get suspended.
+    if (TEST_DEVICE_IDS.length > 0) {
+      mobileAds
+        .setRequestConfiguration({ testDeviceIdentifiers: TEST_DEVICE_IDS })
+        .catch(() => {});
+    }
+
+    mobileAds
       .initialize()
       .then(() => preloadRewarded())
       .catch(() => {
@@ -58,10 +69,13 @@ export function initAds() {
 export function preloadRewarded() {
   const S = lib();
   if (!S || broken || loading || loaded) return;
+  // No unit configured for this platform: never request against a bad id.
+  const unit = rewardedUnitId();
+  if (!unit) return;
 
   try {
     loading = true;
-    ad = S.RewardedAd.createForAdRequest(rewardedUnitId(), {
+    ad = S.RewardedAd.createForAdRequest(unit, {
       requestNonPersonalizedAdsOnly: true,
     });
 
@@ -86,9 +100,13 @@ export function isRewardedReady() {
   return loaded && !broken;
 }
 
-/** True when rewarded ads are possible at all on this build. */
+/**
+ * True when rewarded ads are possible at all on this build — the SDK is present,
+ * healthy, and this platform has a real unit id. Screens use it to decide
+ * whether to offer an ad at all.
+ */
 export function adsAvailable() {
-  return lib() !== null && !broken;
+  return lib() !== null && !broken && rewardedUnitId() !== '';
 }
 
 /**
@@ -99,7 +117,7 @@ export function adsAvailable() {
  */
 export function showRewarded(): Promise<boolean> {
   const S = lib();
-  if (!S || broken) return Promise.resolve(false);
+  if (!S || broken || rewardedUnitId() === '') return Promise.resolve(false);
 
   // Nothing preloaded: kick off a load so the next attempt works, and tell the
   // caller now rather than leaving them on a spinner.

@@ -77,14 +77,19 @@ android {
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
 
-    namespace "com.zigzagball"
+    namespace "com.fortdice.zigzagball"
     defaultConfig {
-        applicationId "com.zigzagball"
+        applicationId "com.fortdice.zigzagball"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode 2
+        versionName "2.0"
     }
+    // True once the upload keystore has been configured (see README / below).
+    // Keep these four properties in ~/.gradle/gradle.properties, never in the
+    // repo — they unlock the key that signs every Play Store update.
+    def hasUploadKey = project.hasProperty('MYAPP_UPLOAD_STORE_FILE')
+
     signingConfigs {
         debug {
             storeFile file('debug.keystore')
@@ -92,15 +97,24 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        if (hasUploadKey) {
+            release {
+                storeFile file(MYAPP_UPLOAD_STORE_FILE)
+                storePassword MYAPP_UPLOAD_STORE_PASSWORD
+                keyAlias MYAPP_UPLOAD_KEY_ALIAS
+                keyPassword MYAPP_UPLOAD_KEY_PASSWORD
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            // The upload key when it is configured, otherwise the debug key so a
+            // local release build still runs. Play Store REJECTS debug-signed
+            // uploads, so the upload key must be set up before shipping.
+            signingConfig hasUploadKey ? signingConfigs.release : signingConfigs.debug
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
         }

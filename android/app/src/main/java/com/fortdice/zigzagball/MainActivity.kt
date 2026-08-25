@@ -1,4 +1,4 @@
-package com.zigzagball
+package com.fortdice.zigzagball
 
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate

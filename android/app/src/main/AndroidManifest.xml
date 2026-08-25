@@ -29,11 +29,6 @@
 
         </activity>
 
-        <meta-data
-            android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="ca-app-pub-9318693466829633~5880698396"
-            tools:replace="android:value" />
-
     </application>
 
 </manifest>

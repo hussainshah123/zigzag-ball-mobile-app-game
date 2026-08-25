@@ -73,3 +73,7 @@ yarn-error.log
 !.yarn/releases
 !.yarn/sdks
 !.yarn/versions
+
+# Upload/release signing keys — never commit these
+*.jks
+android/keystore.properties

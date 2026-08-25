@@ -1,4 +1,4 @@
-package com.zigzagball
+package com.fortdice.zigzagball
 
 import android.app.Application
 import com.facebook.react.PackageList
