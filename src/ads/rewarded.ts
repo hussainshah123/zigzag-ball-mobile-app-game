@@ -11,6 +11,7 @@
  * the button is responsive rather than spinning while an ad downloads.
  */
 import { TEST_DEVICE_IDS } from './config';
+import { preloadInterstitial } from './interstitial';
 import { rewardedUnitId } from './units';
 
 type Rewarded = {
@@ -56,7 +57,10 @@ export function initAds() {
 
     mobileAds
       .initialize()
-      .then(() => preloadRewarded())
+      .then(() => {
+        preloadRewarded();
+        preloadInterstitial();
+      })
       .catch(() => {
         broken = true;
       });

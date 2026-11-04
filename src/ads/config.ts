@@ -61,6 +61,21 @@ export const REWARDED_UNIT_ID = Platform.select({
   default: '',
 });
 
+/**
+ * Interstitial unit: full-screen ad shown on every third retry.
+ *
+ * NOT CREATED YET. Until an INTERSTITIAL unit exists in AdMob, release builds
+ * simply skip the ad and retry straight away. Debug builds use Google's sample.
+ */
+export const INTERSTITIAL_UNIT_ID = Platform.select({
+  android: `${PLACEHOLDER}/0000000000`,
+  ios: `${PLACEHOLDER}/0000000000`,
+  default: '',
+});
+
+/** Show the interstitial on every Nth retry (2 free retries, ad on the 3rd). */
+export const INTERSTITIAL_EVERY_N_RETRIES = 3;
+
 /** Banner unit, shown on the home screen. */
 export const BANNER_UNIT_ID = Platform.select({
   android: 'ca-app-pub-4687548663016677/1170095485',

@@ -6,11 +6,12 @@
  * which delivers touch-down on the UI thread — the shortest possible path from
  * finger to direction change.
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { GestureDetector, useManualGesture } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { maybeShowRetryInterstitial } from '../ads/interstitial';
 import { useRewarded } from '../ads/useRewarded';
 import { playSfx } from '../audio/sfx';
 import { GameCanvas } from '../game/GameCanvas';
@@ -133,7 +134,13 @@ function Stage({
     if (pending) commit(pending);
   }, [commit, pending]);
 
-  const retry = useCallback(() => {
+  const retrying = useRef(false);
+  const retry = useCallback(async () => {
+    // Ignore double taps while an interstitial is up.
+    if (retrying.current) return;
+    retrying.current = true;
+    await maybeShowRetryInterstitial();
+    retrying.current = false;
     setSummary(null);
     setPending(null);
     setContinueUsed(false);
