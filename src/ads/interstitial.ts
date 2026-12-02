@@ -2,11 +2,11 @@
  * Interstitial ads, shown between runs.
  *
  * Like the rewarded module, the SDK stays behind this file: screens only call
- * `maybeShowRetryInterstitial()`, which resolves once the player may continue —
+ * `maybeShowGameOverInterstitial()`, which resolves once the player may continue —
  * after the ad closes, or immediately if there is no ad. A failed or missing ad
- * never blocks a retry.
+ * never blocks the game.
  */
-import { INTERSTITIAL_EVERY_N_RETRIES } from './config';
+import { INTERSTITIAL_EVERY_N_GAME_OVERS } from './config';
 import { interstitialUnitId } from './units';
 
 type Interstitial = {
@@ -20,8 +20,8 @@ let sdk: any = null;
 let ad: Interstitial | null = null;
 let loaded = false;
 let loading = false;
-/** Retries since the last interstitial. Kept for the whole session. */
-let retries = 0;
+/** Game overs since the last interstitial. Kept for the whole session. */
+let gameOvers = 0;
 
 function lib() {
   if (sdk === null) {
@@ -97,16 +97,16 @@ function showInterstitial(): Promise<void> {
 }
 
 /**
- * Count a retry and show the interstitial on every Nth one. If no ad is ready on
- * that retry, the count stays put so the very next retry tries again.
+ * Count a game over and show the interstitial on every Nth one. If no ad is
+ * ready then, the count stays put so the very next game over tries again.
  */
-export async function maybeShowRetryInterstitial(): Promise<void> {
-  retries += 1;
-  if (retries < INTERSTITIAL_EVERY_N_RETRIES) return;
+export async function maybeShowGameOverInterstitial(): Promise<void> {
+  gameOvers += 1;
+  if (gameOvers < INTERSTITIAL_EVERY_N_GAME_OVERS) return;
   if (!loaded) {
     preloadInterstitial();
     return;
   }
-  retries = 0;
+  gameOvers = 0;
   await showInterstitial();
 }

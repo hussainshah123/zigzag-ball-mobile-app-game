@@ -82,8 +82,8 @@ android {
         applicationId "com.fortdice.zigzagball"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 4
-        versionName "4.0"
+        versionCode 5
+        versionName "5.0"
     }
     // True once the upload keystore has been configured (see README / below).
     // Keep these four properties in ~/.gradle/gradle.properties, never in the
